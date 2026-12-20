@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My AI Cinema</title>
+<style>
+:root{--bg:#141414;--panel:#1f1f1f;--text:#f3f3f3;--muted:#a8a8a8;--red:#e50914;--red2:#b20710}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--text);font-family:"Helvetica Neue",Arial,sans-serif;min-height:100vh}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}
+header{position:fixed;top:0;left:0;right:0;z-index:20;display:flex;align-items:center;gap:24px;padding:14px 4%;background:linear-gradient(#000c,#0000);transition:background .3s}
+header.solid{background:var(--bg)}
+.logo{color:var(--red);font-weight:800;font-size:1.6rem;letter-spacing:.5px;text-decoration:none}
+nav{display:flex;gap:18px;flex:1}
+nav a{color:var(--text);text-decoration:none;font-size:.9rem;opacity:.85}
+nav a:hover{opacity:1}
+#search{background:#000a;border:1px solid #555;color:var(--text);padding:8px 12px;border-radius:4px;width:200px;font-size:.9rem}
+.hero{position:relative;min-height:78vh;display:flex;align-items:flex-end;padding:0 4% 9vh;background-size:cover;background-position:center}
+.hero::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#000d 0,#0000 65%),linear-gradient(0deg,var(--bg) 0,#0000 40%)}
+.hero>div{position:relative;z-index:1;max-width:560px}
+.hero h1{font-size:clamp(2rem,6vw,4rem);line-height:1.05;margin-bottom:12px}
+.meta{color:var(--muted);font-size:.9rem;margin-bottom:12px}
+.hero p{font-size:1.05rem;line-height:1.45;margin-bottom:20px;text-shadow:0 1px 4px #000}
+.btn{border:0;border-radius:4px;padding:10px 26px;font-size:1rem;font-weight:700;cursor:pointer;margin-right:10px}
+.play{background:#fff;color:#000}.play:hover{background:#ddd}
+.info{background:#6d6d6eb3;color:#fff}.info:hover{background:#6d6d6e66}
+main{position:relative;z-index:2;margin-top:-6vh;padding-bottom:60px}
+.row{padding:0 4%;margin-bottom:34px}
+.row h2{font-size:1.2rem;margin-bottom:10px}
+.track{display:flex;gap:8px;overflow-x:auto;padding:6px 0 14px;scroll-snap-type:x proximity;scrollbar-width:thin}
+.card{flex:0 0 auto;width:170px;aspect-ratio:2/3;border-radius:4px;background-size:cover;background-position:center;border:0;cursor:pointer;position:relative;overflow:hidden;scroll-snap-align:start;transition:transform .2s;color:var(--text);text-align:left}
+.card:hover,.card:focus-visible{transform:scale(1.06);z-index:3}
+.card span{position:absolute;left:0;right:0;bottom:0;padding:26px 10px 10px;background:linear-gradient(#0000,#000e);font-weight:700;font-size:.9rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;padding:0 4%}
+.grid .card{width:auto}
+#results{padding-top:90px;display:none}
+#results h2{padding:0 4%;margin-bottom:14px}
+.modal{position:fixed;inset:0;z-index:50;background:#000b;display:none;align-items:center;justify-content:center;padding:16px}
+.modal.open{display:flex}
+.box{background:var(--panel);width:min(900px,100%);max-height:94vh;overflow:auto;border-radius:8px;position:relative}
+.player{aspect-ratio:16/9;background:#000;width:100%}
+.player video,.player iframe{width:100%;height:100%;border:0;display:block}
+.box .txt{padding:20px 24px 26px}
+.box h3{font-size:1.6rem;margin-bottom:8px}
+.box p{line-height:1.5;color:#ddd}
+.close{position:absolute;top:10px;right:10px;z-index:2;width:38px;height:38px;border-radius:50%;border:0;background:#181818;color:#fff;font-size:1.3rem;cursor:pointer}
+footer{padding:30px 4%;color:var(--muted);font-size:.8rem;text-align:center}
+@media(max-width:640px){nav{display:none}#search{width:140px;margin-left:auto}.card{width:120px}.hero{min-height:64vh}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+
+<header id="top">
+  <a class="logo" href="#top">MY AI CINEMA</a>
+  <nav id="nav"></nav>
+  <input id="search" type="search" placeholder="Search movies" aria-label="Search movies">
+</header>
+
+<section class="hero" id="hero"></section>
+<div id="results"><h2 id="rtitle"></h2><div class="grid" id="rgrid"></div></div>
+<main id="rows"></main>
+<footer>All films on this site are original AI-generated works by the site owner.</footer>
+
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-label="Movie details">
+  <div class="box">
+    <button class="close" id="close" aria-label="Close">&times;</button>
+    <div class="player" id="player"></div>
+    <div class="txt"><h3 id="mTitle"></h3><div class="meta" id="mMeta"></div><p id="mDesc"></p></div>
+  </div>
+</div>
+
+<script>
+/* ============ EDIT THIS LIST: add your own movies ============
+   type "mp4"   -> video = direct link to your .mp4 file (Cloudflare R2, Archive.org, etc.)
+   type "embed" -> video = embed link (YouTube: https://www.youtube.com/embed/VIDEO_ID)
+   poster / backdrop = image links (can be files in the same folder, e.g. "posters/neon.jpg")
+   Leave poster empty to get an automatic colored cover. */
+const MOVIES = [
+  {title:"Neon Horizon", year:2026, genre:"Sci-Fi", length:"1h 42m", rating:"PG-13", featured:true,
+   desc:"A drifting city-ship loses its last star map. One engineer decides to rebuild the sky from memory.",
+   poster:"", backdrop:"", type:"mp4",
+   video:"https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"},
+  {title:"The Last Lighthouse", year:2026, genre:"Drama", length:"1h 28m", rating:"PG",
+   desc:"The final keeper of a lighthouse waits for a ship that was never meant to arrive.",
+   poster:"", backdrop:"", type:"mp4",
+   video:"https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4"},
+  {title:"Paper Wolves", year:2025, genre:"Fantasy", length:"1h 51m", rating:"PG",
+   desc:"In a village made of folded paper, a girl discovers the wolves are alive.",
+   poster:"", backdrop:"", type:"mp4",
+   video:"https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4"},
+  {title:"Midnight Circuit", year:2025, genre:"Sci-Fi", length:"1h 36m", rating:"PG-13",
+   desc:"A street racer discovers her car is writing its own route.",
+   poster:"", backdrop:"", type:"mp4",
+   video:"https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4"},
+  {title:"Echoes of Salt", year:2026, genre:"Drama", length:"1h 19m", rating:"PG",
+   desc:"Three generations of one family return to the sea town they left behind.",
+   poster:"", backdrop:"", type:"mp4",
+   video:"https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4"},
+  {title:"Clockwork Garden", year:2024, genre:"Fantasy", length:"1h 33m", rating:"PG",
+   desc:"A retired inventor's mechanical garden begins to bloom on its own.",
+   poster:"", backdrop:"", type:"mp4",
+   video:"https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyrides.mp4"}
+];
+
+const $ = id => document.getElementById(id);
+const hues = s => { let h=0; for (const c of s) h=(h*31+c.charCodeAt(0))%360; return h; };
+function art(m, key){
+  if (m[key]) return `url("${m[key]}")`;
+  const h = hues(m.title);
+  return `linear-gradient(160deg,hsl(${h} 60% 32%),hsl(${(h+50)%360} 55% 12%))`;
+}
+function card(m){
+  const b = document.createElement("button");
+  b.className = "card"; b.style.backgroundImage = art(m,"poster");
+  b.setAttribute("aria-label", "Open " + m.title);
+  b.innerHTML = `<span>${m.title}</span>`;
+  b.onclick = () => openMovie(m);
+  return b;
+}
+const genres = [...new Set(MOVIES.map(m => m.genre))];
+
+function build(){
+  const f = MOVIES.find(m => m.featured) || MOVIES[0];
+  const hero = $("hero");
+  hero.style.backgroundImage = art(f,"backdrop");
+  hero.innerHTML = `<div><h1>${f.title}</h1><div class="meta">${f.year} &nbsp;${f.rating} &nbsp;${f.length} &nbsp;${f.genre}</div><p>${f.desc}</p>
+    <button class="btn play" id="hPlay">Play</button><button class="btn info" id="hInfo">More info</button></div>`;
+  $("hPlay").onclick = $("hInfo").onclick = () => openMovie(f);
+
+  const rows = $("rows");
+  const add = (name, list, id) => {
+    const r = document.createElement("section"); r.className = "row"; if (id) r.id = id;
+    r.innerHTML = `<h2>${name}</h2><div class="track"></div>`;
+    list.forEach(m => r.lastChild.appendChild(card(m)));
+    rows.appendChild(r);
+  };
+  add("New releases", [...MOVIES].sort((a,b)=>b.year-a.year).slice(0,10), "new");
+  genres.forEach(g => add(g, MOVIES.filter(m => m.genre === g), "g-" + g));
+  $("nav").innerHTML = `<a href="#top">Home</a><a href="#new">New</a>` + genres.map(g => `<a href="#g-${g}">${g}</a>`).join("");
+}
+
+function openMovie(m){
+  const p = $("player");
+  p.innerHTML = m.type === "embed"
+    ? `<iframe src="${m.video}" allow="autoplay; fullscreen" allowfullscreen title="${m.title}"></iframe>`
+    : `<video src="${m.video}" controls autoplay playsinline></video>`;
+  $("mTitle").textContent = m.title;
+  $("mMeta").textContent = `${m.year}  ${m.rating}  ${m.length}  ${m.genre}`;
+  $("mDesc").textContent = m.desc;
+  $("modal").classList.add("open");
+  $("close").focus();
+}
+function closeMovie(){ $("modal").classList.remove("open"); $("player").innerHTML = ""; }
+$("close").onclick = closeMovie;
+$("modal").onclick = e => { if (e.target === $("modal")) closeMovie(); };
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeMovie(); });
+
+$("search").addEventListener("input", e => {
+  const q = e.target.value.trim().toLowerCase();
+  const on = q.length > 0;
+  $("results").style.display = on ? "block" : "none";
+  $("hero").style.display = $("rows").style.display = on ? "none" : "";
+  if (!on) return;
+  const hits = MOVIES.filter(m => (m.title + m.genre + m.desc).toLowerCase().includes(q));
+  $("rtitle").textContent = hits.length ? `Results for "${e.target.value}"` : `No movies match "${e.target.value}"`;
+  $("rgrid").replaceChildren(...hits.map(card));
+});
+addEventListener("scroll", () => $("top").classList.toggle("solid", scrollY > 40));
+build();
+</script>
+</body>
+</html>
